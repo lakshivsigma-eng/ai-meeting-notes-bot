@@ -8,7 +8,7 @@ A small, self-hosted service that sends a meeting bot to a Zoom call, collects t
 2. The service creates a Recall.ai bot. Scheduled bots should be created at least 10 minutes before the meeting.
 3. Recall.ai joins the call and posts the finished transcript to `/webhooks/recall`.
 4. OpenAI creates a concise summary with decisions, action items, and follow-ups.
-5. The notes are emailed to `EMAIL_TO`.
+5. The summary is posted into the Zoom chat for everyone.
 
 Everyone in the meeting should be told that an AI notetaker is present. Recording and transcription may require consent depending on where you are.
 
@@ -44,8 +44,6 @@ Copy `.env.example` to `.env` and fill in:
 
 - `RECALL_API_KEY`: Recall.ai API key.
 - `OPENAI_API_KEY`: OpenAI API key.
-- `EMAIL_TO`: destination address.
-- `SMTP_*`: your SMTP provider settings. Gmail requires an app password.
 - `PUBLIC_BASE_URL`: public HTTPS URL, required for Recall webhooks.
 
 The service uses `RECALL_REGION=us-east-1` by default. Change it if your Recall workspace uses another region.
