@@ -1,22 +1,22 @@
 # Zoom Meeting Notes Bot
 
-A small, self-hosted service that sends a meeting bot to a Zoom call, collects the transcript, summarizes it with OpenAI, and emails the notes to you after the meeting.
+A small, self-hosted service that sends a Vexa meeting bot to a Zoom call, collects the transcript, summarizes it with OpenAI, and shows the notes in the dashboard after the meeting.
 
 ## What it does
 
 1. Paste a Zoom meeting URL and optional start time into the dashboard.
-2. The service creates a Recall.ai bot. Scheduled bots should be created at least 10 minutes before the meeting.
-3. Recall.ai joins the call and posts the finished transcript to `/webhooks/recall`.
+2. The service creates a Vexa bot. Scheduled bots should be created at least 10 minutes before the meeting.
+3. Vexa joins the call and posts the finished status to `/webhooks/vexa`.
 4. OpenAI creates a concise summary with decisions, action items, and follow-ups.
-5. The summary is posted into the Zoom chat for everyone.
+5. The summary appears in the dashboard.
 
 Everyone in the meeting should be told that an AI notetaker is present. Recording and transcription may require consent depending on where you are.
 
 ## Deploy as a website (no install for you)
 
-This repository includes a `Dockerfile` and `render.yaml` for a one-click Render deployment. Connect the repository to Render, choose **New Web Service**, and Render will build the site. Add the environment variables shown in `.env.example` in Render's Environment page. The deployed site accepts the Zoom link and destination email in the browser.
+This repository includes a `Dockerfile` and `render.yaml` for a one-click Render deployment. Connect the repository to Render, choose **New Web Service**, and Render will build the site. Add the environment variables shown in `.env.example` in Render's Environment page.
 
-After deployment, set `PUBLIC_BASE_URL` to the Render URL and configure the Recall.ai webhook at `https://your-render-url.onrender.com/webhooks/recall`.
+After deployment, set `PUBLIC_BASE_URL` to the Render URL. The app configures the Vexa webhook automatically when you schedule the first meeting.
 
 ## Run locally
 
@@ -32,21 +32,20 @@ uvicorn app:app --reload
 
 Open http://127.0.0.1:8000.
 
-For Recall.ai to deliver webhooks during local development, expose the app with a stable tunnel such as ngrok and set `PUBLIC_BASE_URL` to that HTTPS URL. Then configure a Recall webhook endpoint at:
+For Vexa to deliver webhooks during local development, expose the app with a stable tunnel such as ngrok and set `PUBLIC_BASE_URL` to that HTTPS URL. The app configures the Vexa webhook endpoint automatically.
 
-`https://your-public-host/webhooks/recall`
-
-Subscribe it to `transcript.done` and `transcript.failed`. Put the Recall workspace verification secret in `RECALL_WEBHOOK_SECRET`.
+The Vexa webhook endpoint is `https://your-public-host/webhooks/vexa`.
 
 ## Configuration
 
 Copy `.env.example` to `.env` and fill in:
 
-- `RECALL_API_KEY`: Recall.ai API key.
+- `VEXA_API_KEY`: Vexa API key.
+- `VEXA_WEBHOOK_SECRET`: any long random secret, used to verify Vexa webhooks.
 - `OPENAI_API_KEY`: OpenAI API key.
-- `PUBLIC_BASE_URL`: public HTTPS URL, required for Recall webhooks.
+- `PUBLIC_BASE_URL`: public HTTPS URL, required for Vexa webhooks.
 
-The service uses `RECALL_REGION=us-east-1` by default. Change it if your Recall workspace uses another region.
+The service uses Vexaâ€™s hosted API by default. Set `VEXA_API_BASE` only when self-hosting Vexa.
 
 ## Production notes
 
