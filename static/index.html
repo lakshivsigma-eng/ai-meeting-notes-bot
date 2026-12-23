@@ -40,8 +40,6 @@
           <input id="title" placeholder="Weekly product sync" required>
           <label for="url">Zoom meeting URL</label>
           <input id="url" type="url" placeholder="https://zoom.us/j/..." required>
-          <label for="email">Send notes to</label>
-          <input id="email" type="email" placeholder="you@example.com" required>
           <label for="join_at">Start time (optional)</label>
           <input id="join_at" type="datetime-local">
           <button>Schedule meeting bot</button>
@@ -65,7 +63,7 @@
     $('form').addEventListener('submit', async (event) => {
       event.preventDefault(); $('notice').textContent = 'Schedulingâ€¦';
       const join = $('join_at').value ? new Date($('join_at').value).toISOString() : null;
-      const response = await fetch('/api/meetings', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({title:$('title').value, meeting_url:$('url').value, email_to:$('email').value, join_at:join}) });
+      const response = await fetch('/api/meetings', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({title:$('title').value, meeting_url:$('url').value, join_at:join}) });
       const data = await response.json();
       $('notice').textContent = response.ok ? `Scheduled. Bot ID: ${data.bot_id}` : (data.detail || 'Something went wrong.');
       if (response.ok) { $('form').reset(); refresh(); }
