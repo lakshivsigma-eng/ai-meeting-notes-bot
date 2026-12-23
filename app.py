@@ -3,11 +3,9 @@ import hmac
 import json
 import os
 import base64
-import smtplib
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +55,6 @@ init_db()
 class MeetingRequest(BaseModel):
     meeting_url: HttpUrl
     title: str = "Zoom meeting"
-    email_to: str
     join_at: datetime | None = None
 
 
@@ -136,7 +133,7 @@ def verify_recall_request(raw: bytes, request: Request, secret: str) -> None:
     raise HTTPException(401, "Invalid Recall webhook signature")
 
 
-def summarize_and_email(meeting_id: int) -> None:
+def summarize_and_post_to_zoom(meeting_id: int) -> None:
     with db() as connection:
         row = connection.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
     if not row or not row["transcript"].strip():
@@ -157,15 +154,18 @@ Transcript:
     result = client.responses.create(model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), input=prompt)
     summary = result.output_text.strip()
 
-    message = EmailMessage()
-    message["Subject"] = f"Meeting notes: {row['title']}"
-    message["From"] = config("SMTP_FROM")
-    message["To"] = row["email_to"] or config("EMAIL_TO")
-    message.set_content(f"{summary}\n\n--- Transcript ---\n{row['transcript']}")
-    with smtplib.SMTP(config("SMTP_HOST"), int(os.getenv("SMTP_PORT", "587"))) as smtp:
-        smtp.starttls()
-        smtp.login(config("SMTP_USERNAME"), config("SMTP_PASSWORD"))
-        smtp.send_message(message)
+    chat_text = f"Meeting summary: {row['title']}\n\n{summary}"
+    chunks = [chat_text[i:i + 3800] for i in range(0, len(chat_text), 3800)] or ["Meeting summary unavailable."]
+    for index, chunk in enumerate(chunks, start=1):
+        prefix = f"[Meeting summary {index}/{len(chunks)}]\n" if len(chunks) > 1 else ""
+        response = requests.post(
+            recall_url(f"bot/{row['bot_id']}/send_chat_message/"),
+            headers=recall_headers(),
+            json={"to": "everyone", "message": prefix + chunk},
+            timeout=30,
+        )
+        if not response.ok:
+            raise RuntimeError(f"Recall chat error: {response.text[:500]}")
 
     with db() as connection:
         connection.execute(
@@ -192,7 +192,7 @@ def schedule_meeting(body: MeetingRequest) -> dict[str, Any]:
     with db() as connection:
         cursor = connection.execute(
             "INSERT INTO meetings (bot_id, title, meeting_url, join_at, status, email_to, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (bot["id"], body.title.strip() or "Zoom meeting", str(body.meeting_url), body.join_at.isoformat() if body.join_at else None, "scheduled", body.email_to.strip(), created_at),
+            (bot["id"], body.title.strip() or "Zoom meeting", str(body.meeting_url), body.join_at.isoformat() if body.join_at else None, "scheduled", "", created_at),
         )
         meeting_id = cursor.lastrowid
     return {"id": meeting_id, "bot_id": bot["id"], "status": "scheduled"}
@@ -217,6 +217,6 @@ async def recall_webhook(request: Request, background_tasks: BackgroundTasks) ->
                 row = connection.execute("SELECT id FROM meetings WHERE bot_id = ?", (bot_id,)).fetchone()
                 if row:
                     connection.execute("UPDATE meetings SET status = 'processing' WHERE bot_id = ?", (bot_id,))
-                    background_tasks.add_task(summarize_and_email, row["id"])
+                    background_tasks.add_task(summarize_and_post_to_zoom, row["id"])
     return JSONResponse({"ok": True})
 
