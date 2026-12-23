@@ -5,24 +5,14 @@ services:
     plan: free
     healthCheckPath: /
     envVars:
-      - key: RECALL_API_KEY
+      - key: FIRSTCALL_API_KEY
         sync: false
-      - key: RECALL_WEBHOOK_SECRET
-        sync: false
-      - key: PUBLIC_BASE_URL
-        sync: false
+      - key: FIRSTCALL_API_BASE
+        value: https://api.firstcall.dev
       - key: OPENAI_API_KEY
         sync: false
-      - key: EMAIL_TO
-        sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_FROM
-        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: BOT_NAME
+        value: AI Meeting Notes
 
