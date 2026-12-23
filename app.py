@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import base64
 import smtplib
 import sqlite3
 import threading
@@ -113,6 +114,28 @@ def transcript_text(payload: dict[str, Any]) -> tuple[str, str | None]:
     return text, bot_id
 
 
+def verify_recall_request(raw: bytes, request: Request, secret: str) -> None:
+    """Verify current Recall/Svix webhook headers against the raw request body."""
+    webhook_id = request.headers.get("webhook-id") or request.headers.get("svix-id")
+    timestamp = request.headers.get("webhook-timestamp") or request.headers.get("svix-timestamp")
+    signature_header = request.headers.get("webhook-signature") or request.headers.get("svix-signature")
+    if not (webhook_id and timestamp and signature_header):
+        raise HTTPException(401, "Missing Recall webhook verification headers")
+    if not secret.startswith("whsec_"):
+        raise HTTPException(500, "RECALL_WEBHOOK_SECRET must be a Recall workspace secret")
+    try:
+        key = base64.b64decode(secret.removeprefix("whsec_"))
+        signed = f"{webhook_id}.{timestamp}.".encode() + raw
+        expected = hmac.new(key, signed, hashlib.sha256).digest()
+        for versioned in signature_header.split(" "):
+            version, encoded = versioned.split(",", 1)
+            if version == "v1" and hmac.compare_digest(expected, base64.b64decode(encoded)):
+                return
+    except (ValueError, TypeError):
+        pass
+    raise HTTPException(401, "Invalid Recall webhook signature")
+
+
 def summarize_and_email(meeting_id: int) -> None:
     with db() as connection:
         row = connection.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
@@ -179,13 +202,8 @@ def schedule_meeting(body: MeetingRequest) -> dict[str, Any]:
 async def recall_webhook(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
     raw = await request.body()
     secret = os.getenv("RECALL_WEBHOOK_SECRET", "").strip()
-    signature = request.headers.get("x-recall-signature", "")
     if secret:
-        if not signature:
-            raise HTTPException(401, "Missing Recall signature")
-        expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, signature):
-            raise HTTPException(401, "Invalid Recall signature")
+        verify_recall_request(raw, request, secret)
     payload = json.loads(raw or b"{}")
     event = payload.get("event", "")
     text, bot_id = transcript_text(payload)
